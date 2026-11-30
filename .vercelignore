@@ -1,0 +1,12 @@
+.git
+.next
+node_modules
+mobile
+tests
+scripts
+ARCHITECTURE.md
+README.md
+docker-compose.yml
+Dockerfile
+render.yaml
+*.log

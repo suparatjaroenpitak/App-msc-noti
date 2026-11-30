@@ -24,6 +24,7 @@ import {
   type StockQuote,
 } from "./market";
 import { analyze, type EngineInput } from "./analysis-engine";
+import { analyzeAutoSignalWithGroq } from "./groq";
 import { playForAlert } from "../local-sounds";
 import { notifyPriceAlert } from "./notifications";
 
@@ -102,7 +103,7 @@ const AUTO_ENTRY_LOOKBACK_MINUTES = 720; // ใช้ข้อมูลสะส
  * ถ้าผลออกมาเป็น BUY → แจ้งเตือน "จังหวะราคาเข้า" ทันที (พร้อม entry/stop/target)
  * แล้วปิด rule (oneTime) เพื่อไม่เตือนซ้ำจนกว่าผู้ใช้จะเปิดใหม่
  */
-function runAutoModeChecks(rules: Array<AlertRuleRow & { symbol: string; asset_name: string; asset_type: string }>, now: number): number {
+async function runAutoModeChecks(rules: Array<AlertRuleRow & { symbol: string; asset_name: string; asset_type: string }>, now: number): Promise<number> {
   const autoRules = rules.filter((r) => r.mode === "AUTO" && r.enabled);
   if (autoRules.length === 0) return 0;
 
@@ -151,7 +152,25 @@ function runAutoModeChecks(rules: Array<AlertRuleRow & { symbol: string; asset_n
       previousClose: quote.previousClose,
     };
 
-    const result = analyze(input);
+    const isExitSignal = rule.type === "EXIT";
+    const localResult = analyze(input);
+    let result = localResult;
+    try {
+      const groqResult = await analyzeAutoSignalWithGroq({
+        ...input,
+        signalType: isExitSignal ? "EXIT" : "ENTRY",
+      });
+      if (groqResult) {
+        result = {
+          ...localResult,
+          ...groqResult,
+          indicators: localResult.indicators,
+          engine: groqResult.engine || "groq:openai/gpt-oss-20b",
+        };
+      }
+    } catch (err) {
+      console.warn("[local-backend] Groq AUTO analysis failed; using builtin-v1", err);
+    }
 
     // ---- เกณฑ์แจ้งเตือนของโหมด AUTO ----
     // · ประเภทขาเข้า (ENTRY): สัญญาณชัด (BUY) → แจ้ง "จังหวะราคาเข้า" พร้อมจุดขายคู่กัน
@@ -159,7 +178,6 @@ function runAutoModeChecks(rules: Array<AlertRuleRow & { symbol: string; asset_n
     // WAIT หรือข้อมูลสะสมไม่พอ → ไม่เตือน รอรอบถัดไป
     const samples = result.indicators.samples;
     const enoughData = samples >= 12;
-    const isExitSignal = rule.type === "EXIT";
     const wantedVerdict = isExitSignal ? "AVOID" : "BUY";
     if (result.verdict !== wantedVerdict || !enoughData) continue;
 
@@ -309,7 +327,7 @@ export async function runLocalPollCycle(options?: { force?: boolean }): Promise<
   const now = Date.now();
 
   // โหมด AUTO: วิเคราะห์อัตโนมัติ → แจ้ง "ราคาเข้า" จากผลวิเคราะห์ (ไม่ตั้งราคาเอง)
-  triggered += runAutoModeChecks(rules, now);
+  triggered += await runAutoModeChecks(rules, now);
 
   for (const rule of rules) {
     let quote: StockQuote | null;
@@ -476,7 +494,7 @@ function persistAnalysis(params: {
   );
 }
 
-function suggestEntryPrice(symbol: string, quote: StockQuote): { ok: true; result: ReturnType<typeof analyze> } | { ok: false; error: string } {
+async function suggestEntryPrice(symbol: string, quote: StockQuote): Promise<{ ok: true; result: ReturnType<typeof analyze> } | { ok: false; error: string }> {
   const settings = getAnalysisSettings();
   if (!settings.enabled || !settings.suggestOnCreate) {
     return { ok: false, error: "ปิดใช้งานการวิเคราะห์อยู่ (หน้าตั้งค่าการวิเคราะห์)" };
@@ -498,7 +516,21 @@ function suggestEntryPrice(symbol: string, quote: StockQuote): { ok: true; resul
     lookbackMinutes: settings.lookbackMinutes,
     minSamples: settings.minSamples,
   };
-  const result = analyze(engineInput);
+  const localResult = analyze(engineInput);
+  let result = localResult;
+  try {
+    const groqResult = await analyzeAutoSignalWithGroq({ ...engineInput, signalType: "ENTRY" });
+    if (groqResult) {
+      result = {
+        ...localResult,
+        ...groqResult,
+        indicators: localResult.indicators,
+        engine: groqResult.engine || "groq:openai/gpt-oss-20b",
+      };
+    }
+  } catch (err) {
+    console.warn("[local-backend] Groq suggestion failed; using builtin-v1", err);
+  }
   persistAnalysis({ assetId: asset.id, alertEventId: null, symbol: asset.symbol, kind: "SUGGEST_PRICE", price: quote.price, result });
   return { ok: true, result };
 }
@@ -520,7 +552,7 @@ export async function runSuggestEntryOnDemand(
       asset.id,
       Math.max(settings.lookbackMinutes, AUTO_ENTRY_LOOKBACK_MINUTES),
     );
-    const result = analyze({
+    const engineInput: EngineInput = {
       symbol: asset.symbol,
       assetName: asset.name,
       assetType: asset.type,
@@ -530,7 +562,17 @@ export async function runSuggestEntryOnDemand(
       dayHigh: quote.dayHigh,
       dayLow: quote.dayLow,
       previousClose: quote.previousClose,
-    });
+    };
+    const localResult = analyze(engineInput);
+    let result = localResult;
+    try {
+      const groqResult = await analyzeAutoSignalWithGroq({ ...engineInput, signalType: "ENTRY" });
+      if (groqResult) {
+        result = { ...localResult, ...groqResult, indicators: localResult.indicators, engine: groqResult.engine || "groq:openai/gpt-oss-20b" };
+      }
+    } catch (err) {
+      console.warn("[local-backend] Groq on-demand analysis failed; using builtin-v1", err);
+    }
     return { ok: true, result };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "วิเคราะห์ไม่สำเร็จ" };
@@ -794,7 +836,7 @@ export async function handleLocalApi<T>(method: string, path: string, body?: unk
       const settings = getAnalysisSettings();
       if (settings.enabled && settings.suggestOnCreate) {
         const quote = await quoteForAsync(String(assetRow.symbol));
-        suggestEntryPrice(String(assetRow.symbol), quote);
+        await suggestEntryPrice(String(assetRow.symbol), quote);
       }
     } catch {
       // analysis is optional
@@ -1058,7 +1100,7 @@ export async function handleLocalApi<T>(method: string, path: string, body?: unk
     if (!symbol) return fail(400, "BAD_REQUEST", "ระบุ symbol ก่อน");
     const asset = findAssetBySymbol(symbol) ?? ensureAsset(symbol);
     const quote = await quoteForAsync(symbol);
-    const outcome = suggestEntryPrice(symbol, quote);
+    const outcome = await suggestEntryPrice(symbol, quote);
     if (!outcome.ok) return fail(400, "BAD_REQUEST", outcome.error);
     const r = outcome.result;
     return ok({

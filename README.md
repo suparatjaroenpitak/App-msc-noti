@@ -133,8 +133,8 @@ score ≥ 2 → **BUY** · score ≤ −2 → **AVOID** · ที่เหลื
 Worker ปกติ (`npm run worker`) เป็น long-running process — เหมาะกับ VPS/Docker/Railway/Render/Fly
 
 **Vercel/Serverless ไม่มี long-running process** จึงให้เรียก `POST /api/cron/run-poll` ด้วย header
-`Authorization: Bearer <CRON_SECRET>` ทุก 1 นาที (Vercel Cron / GitHub Actions / UptimeRobot)
-— ดู `vercel.json` ที่แนบมาในโปรเจกต์
+`Authorization: Bearer <CRON_SECRET>` จาก Pro Cron หรือ external scheduler (GitHub Actions / UptimeRobot)
+— บัญชี Vercel Hobby ไม่รองรับ cron ทุกนาที จึงไม่มี cron ใน `vercel.json`; แอปมือถือยังตรวจราคาเองด้วย local/background task
 
 ## Deploy
 
@@ -211,10 +211,11 @@ docker compose up -d --build
 
 ### Vercel
 
-1. Import repo → ตั้ง env ทั้งหมดจาก .env.example (+CRON_SECRET)
+1. Import repo → ตั้ง env ทั้งหมดจาก .env.example (+CRON_SECRET และ GROQ_API_KEY ถ้าใช้ Groq AUTO)
 2. `NEXT_PUBLIC_APP_URL=https://yourdomain.com`
-3. เพิ่ม Vercel Cron ชี้ที่ /api/cron/run-poll (ดู vercel.json)
-4. ใช้ SQLite ร่วมกับ cron ได้ แต่ไฟล์ DB บน serverless อาจถูกรีเซ็ต — ถ้าต้องการ persist จริงให้ mount volume/แยก host ที่เก็บไฟล์ (อย่ารัน worker long-running บน Vercel)
+3. ถ้าให้มือถือเรียก Groq proxy ต้องใช้โดเมนที่มือถือเข้าถึงได้โดยไม่ติด Vercel Authentication และตั้ง `EXPO_PUBLIC_GROQ_PROXY_URL` ตอน build แอป
+4. Vercel Hobby ไม่รองรับ cron ถี่ระดับนาที; ใช้ Vercel Pro/external scheduler หรือให้ mobile local background task ทำ polling
+5. ใช้ SQLite ร่วมกับ API ได้ แต่ไฟล์ DB บน serverless อาจถูกรีเซ็ต — ถ้าต้องการ persist จริงให้ใช้ host ที่มี volume/ฐานข้อมูลถาวร (อย่ารัน worker long-running บน Vercel)
 
 ### Railway / Render / Fly.io / VPS
 

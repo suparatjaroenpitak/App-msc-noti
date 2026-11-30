@@ -58,7 +58,7 @@ const FEATURES = [
   {
     icon: "🔔",
     title: "แจ้งเตือน 2 โหมด · ขาเข้า–ขาออก",
-    text: "🤖 โหมดอัตโนมัติ — เลือกสัญญาณขาเข้าหรือขาออก ระบบวิเคราะห์แล้วแจ้งจังหวะเอง พร้อมสร้าง Alert ราคาจริงให้อัตโนมัติ · 🎯 โหมดตั้งราคาเอง — เตือนเมื่อราคาถึงจุดที่ตั้งไว้",
+    text: "🤖 โหมดอัตโนมัติ — เลือกสัญญาณขาเข้าหรือขาออก แล้วให้ Groq AI (openai/gpt-oss-20b) วิเคราะห์ผ่าน server-side proxy พร้อมสร้าง Alert ราคาจริงให้อัตโนมัติ · 🎯 โหมดตั้งราคาเอง — เตือนเมื่อราคาถึงจุดที่ตั้งไว้",
   },
   {
     icon: "🔊",
@@ -84,12 +84,11 @@ const FEATURES = [
 
 const VERSIONS = [
   {
-    v: "2.2.6",
-    date: "24 พ.ย. 2026",
+    v: "2.2.7",
+    date: "30 พ.ย. 2026",
     items: [
-      "เพิ่มการแจ้งเตือนระบบ Android/iOS เมื่อราคาถึงเงื่อนไขที่ตั้งไว้",
-      "เพิ่มการตรวจราคาเบื้องหลังด้วย Expo Background Task และแก้ปัญหาแจ้งเตือนไม่ขึ้น",
-      "แก้เสียงแจ้งเตือน Android: เปลี่ยน notification channel ใหม่ พร้อมเสียงระบบระดับสูงและสั่น",
+      "โหมด AUTO เข้า/ออก ใช้ Groq AI โมเดล openai/gpt-oss-20b ผ่าน server-side proxy",
+      "เพิ่ม fallback เป็น builtin-v1 เมื่อ Groq ใช้งานไม่ได้ เพื่อให้การแจ้งเตือนไม่หยุด",
       "อัปเดตไฟล์ติดตั้ง APK/IPA รุ่นใหม่บนหน้า Landing แล้ว",
     ],
   },
@@ -159,7 +158,7 @@ export default function LandingPage() {
       {/* Hero */}
       <section className="mx-auto max-w-5xl px-6 pb-16 pt-10 text-center">
         <p className="mb-4 inline-block rounded-full border border-emerald-500/30 bg-emerald-500/10 px-4 py-1 text-sm text-emerald-400">
-          🆕 เวอร์ชัน 2.2.6 — แจ้งเตือนราคาอัตโนมัติพร้อมเสียงบน Android/iOS
+          🆕 เวอร์ชัน 2.2.7 — AUTO เข้า/ออกด้วย Groq AI พร้อมเสียงแจ้งเตือน
         </p>
         <h1 className="mx-auto max-w-3xl text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl">
           ติดตามหุ้น & ETF
@@ -194,7 +193,7 @@ export default function LandingPage() {
           </a>
         </div>
         <p className="mt-3 text-sm text-neutral-500">
-          เวอร์ชัน 2.2.6 · รองรับ Android 7.0+ (arm64 / armv7 / x86) · ขนาดไฟล์ ~90 MB · แจ้งเตือนพร้อมเสียงระบบ
+          เวอร์ชัน 2.2.7 · รองรับ Android 7.0+ (arm64 / armv7 / x86) · แจ้งเตือนพร้อมเสียงระบบ
         </p>
       </section>
 

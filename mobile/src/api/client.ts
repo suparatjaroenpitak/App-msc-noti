@@ -1,9 +1,9 @@
 import { handleLocalApi, ensureBackend, type LocalResponse } from "../lib/local/backend";
 
 /**
- * API client — every call is served by the ON-DEVICE backend (SQLite +
- * local market data + local alert engine). There is no network fallback:
- * the whole service used to live on Render and now lives inside the app.
+ * API client — every product call is served by the ON-DEVICE backend (SQLite +
+ * local market data + local alert engine). The optional Groq AUTO signal call
+ * is isolated in src/lib/local/groq.ts and never carries an API key.
  */
 
 export class ApiError extends Error {

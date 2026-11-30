@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/prisma";
 import type { AssetType } from "@/types/enums";
 import { analyze, DISCLAIMER } from "./engine";
 import type { EngineInput, EngineOutput } from "./engine";
+import { analyzeWithGroq, GROQ_MODEL, type GroqSignalType } from "./groq";
 
 export type { EngineOutput } from "./engine";
 
@@ -35,6 +36,27 @@ async function fetchRecentPrices(assetId: string, lookbackMinutes: number): Prom
     select: { price: true },
   });
   return rows.map((r) => r.price);
+}
+
+async function analyzeForSignal(input: EngineInput, signalType: GroqSignalType): Promise<EngineOutput> {
+  const started = Date.now();
+  const baseline = analyze(input);
+  if (!process.env.GROQ_API_KEY?.trim()) return baseline;
+
+  try {
+    const ai = await analyzeWithGroq({ ...input, signalType });
+    return {
+      ...baseline,
+      ...ai,
+      engine: `groq:${GROQ_MODEL}`,
+      indicators: baseline.indicators,
+      durationMs: Date.now() - started,
+    };
+  } catch (err) {
+    // Groq is an enhancement; the deterministic engine keeps alerts available.
+    console.warn("[analysis] Groq unavailable; using builtin-v1", err instanceof Error ? err.message : err);
+    return baseline;
+  }
 }
 
 export interface SuggestInput {
@@ -76,7 +98,7 @@ export async function suggestEntryPrice(input: SuggestInput): Promise<
       minSamples: settings.minSamples,
     };
 
-    const result = analyze(engineInput);
+    const result = await analyzeForSignal(engineInput, "ENTRY");
 
     await prisma.analysis.create({
       data: {
